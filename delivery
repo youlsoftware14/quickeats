@@ -1,0 +1,897 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { 
+  Home, 
+  Search, 
+  User, 
+  ShoppingCart, 
+  MapPin, 
+  Clock, 
+  Star, 
+  Plus, 
+  Minus, 
+  Truck, 
+  CheckCircle, 
+  CreditCard,
+  Package,
+  Phone,
+  MessageCircle
+} from "lucide-react";
+
+// Types
+type Restaurant = {
+  id: string;
+  name: string;
+  cuisine: string;
+  rating: number;
+  deliveryTime: string;
+  deliveryFee: number;
+  image?: string;
+};
+
+type MenuItem = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  image?: string;
+};
+
+type CartItem = {
+  item: MenuItem;
+  quantity: number;
+};
+
+type Order = {
+  id: string;
+  restaurant: Restaurant;
+  items: CartItem[];
+  total: number;
+  status: "preparing" | "on-the-way" | "delivered";
+  estimatedTime: string;
+  driver?: Driver;
+};
+
+type Driver = {
+  id: string;
+  name: string;
+  phone: string;
+  rating: number;
+  vehicle: string;
+};
+
+// Mock data
+const mockRestaurants: Restaurant[] = [
+  {
+    id: "1",
+    name: "Burger Palace",
+    cuisine: "American, Burgers",
+    rating: 4.7,
+    deliveryTime: "20-30 min",
+    deliveryFee: 2.99
+  },
+  {
+    id: "2",
+    name: "Sushi Express",
+    cuisine: "Japanese, Sushi",
+    rating: 4.9,
+    deliveryTime: "30-40 min",
+    deliveryFee: 3.99
+  },
+  {
+    id: "3",
+    name: "Pizza Corner",
+    cuisine: "Italian, Pizza",
+    rating: 4.5,
+    deliveryTime: "25-35 min",
+    deliveryFee: 1.99
+  },
+  {
+    id: "4",
+    name: "Taco Fiesta",
+    cuisine: "Mexican, Tacos",
+    rating: 4.6,
+    deliveryTime: "15-25 min",
+    deliveryFee: 2.49
+  }
+];
+
+const mockMenuItems: Record<string, MenuItem[]> = {
+  "1": [
+    { id: "101", name: "Classic Burger", description: "Beef patty with lettuce, tomato, and special sauce", price: 12.99 },
+    { id: "102", name: "Cheeseburger", description: "Classic burger with melted cheddar cheese", price: 13.99 },
+    { id: "103", name: "Veggie Burger", description: "Plant-based patty with fresh vegetables", price: 11.99 },
+    { id: "104", name: "BBQ Bacon Burger", description: "Topped with crispy bacon and BBQ sauce", price: 15.99 }
+  ],
+  "2": [
+    { id: "201", name: "Salmon Sashimi", description: "Fresh salmon slices with soy sauce", price: 18.99 },
+    { id: "202", name: "California Roll", description: "Crab, avocado, and cucumber", price: 12.99 },
+    { id: "203", name: "Spicy Tuna Roll", description: "Tuna with spicy mayo and cucumber", price: 14.99 },
+    { id: "204", name: "Dragon Roll", description: "Eel and avocado topped with eel sauce", price: 19.99 }
+  ],
+  "3": [
+    { id: "301", name: "Margherita Pizza", description: "Tomato sauce, mozzarella, and basil", price: 14.99 },
+    { id: "302", name: "Pepperoni Pizza", description: "Classic pepperoni with mozzarella", price: 16.99 },
+    { id: "303", name: "Vegetarian Pizza", description: "Bell peppers, mushrooms, olives, and onions", price: 15.99 },
+    { id: "304", name: "BBQ Chicken Pizza", description: "Grilled chicken with BBQ sauce", price: 17.99 }
+  ],
+  "4": [
+    { id: "401", name: "Beef Tacos", description: "Three soft tacos with seasoned beef", price: 11.99 },
+    { id: "402", name: "Chicken Quesadilla", description: "Grilled chicken with cheese and peppers", price: 13.99 },
+    { id: "403", name: "Fish Tacos", description: "Battered fish with cabbage slaw", price: 14.99 },
+    { id: "404", name: "Burrito Bowl", description: "Rice, beans, meat, and toppings", price: 12.99 }
+  ]
+};
+
+const mockOrders: Order[] = [
+  {
+    id: "ORD-789456",
+    restaurant: mockRestaurants[0],
+    items: [
+      { item: mockMenuItems["1"][0], quantity: 2 },
+      { item: mockMenuItems["1"][2], quantity: 1 }
+    ],
+    total: 37.97,
+    status: "on-the-way",
+    estimatedTime: "15 min",
+    driver: {
+      id: "DRV-123",
+      name: "Michael Rodriguez",
+      phone: "+1 (555) 123-4567",
+      rating: 4.8,
+      vehicle: "Honda Civic - ABC 123"
+    }
+  },
+  {
+    id: "ORD-123789",
+    restaurant: mockRestaurants[2],
+    items: [
+      { item: mockMenuItems["3"][1], quantity: 1 },
+      { item: mockMenuItems["3"][3], quantity: 1 }
+    ],
+    total: 34.98,
+    status: "delivered",
+    estimatedTime: "Delivered",
+  }
+];
+
+export default function DeliveryApp() {
+  const [view, setView] = useState<"home" | "search" | "cart" | "restaurant" | "checkout" | "tracking" | "profile">("home");
+  const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [orders, setOrders] = useState<Order[]>(mockOrders);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [user, setUser] = useState({ name: "Alex Johnson", address: "123 Main St, Apt 4B" });
+  const [activeOrder, setActiveOrder] = useState<Order | null>(mockOrders[0]);
+
+  // Filter restaurants based on search
+  const filteredRestaurants = mockRestaurants.filter(restaurant => 
+    restaurant.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    restaurant.cuisine.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  // Get menu items for selected restaurant
+  const menuItems = selectedRestaurant ? mockMenuItems[selectedRestaurant.id] || [] : [];
+
+  // Calculate cart total
+  const cartTotal = cart.reduce((total, item) => total + (item.item.price * item.quantity), 0);
+  const deliveryFee = selectedRestaurant?.deliveryFee || 0;
+  const orderTotal = cartTotal + deliveryFee;
+
+  // Add item to cart
+  const addToCart = (item: MenuItem) => {
+    setCart(prevCart => {
+      const existingItem = prevCart.find(cartItem => cartItem.item.id === item.id);
+      if (existingItem) {
+        return prevCart.map(cartItem =>
+          cartItem.item.id === item.id
+            ? { ...cartItem, quantity: cartItem.quantity + 1 }
+            : cartItem
+        );
+      } else {
+        return [...prevCart, { item, quantity: 1 }];
+      }
+    });
+  };
+
+  // Remove item from cart
+  const removeFromCart = (itemId: string) => {
+    setCart(prevCart => {
+      const existingItem = prevCart.find(cartItem => cartItem.item.id === itemId);
+      if (existingItem && existingItem.quantity > 1) {
+        return prevCart.map(cartItem =>
+          cartItem.item.id === itemId
+            ? { ...cartItem, quantity: cartItem.quantity - 1 }
+            : cartItem
+        );
+      } else {
+        return prevCart.filter(cartItem => cartItem.item.id !== itemId);
+      }
+    });
+  };
+
+  // Place order
+  const placeOrder = () => {
+    if (!selectedRestaurant || cart.length === 0) return;
+    
+    const newOrder: Order = {
+      id: `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
+      restaurant: selectedRestaurant,
+      items: [...cart],
+      total: orderTotal,
+      status: "preparing",
+      estimatedTime: selectedRestaurant.deliveryTime
+    };
+    
+    setOrders(prev => [newOrder, ...prev]);
+    setActiveOrder(newOrder);
+    setCart([]);
+    setView("tracking");
+  };
+
+  // Simulate order status updates
+  useEffect(() => {
+    if (activeOrder && activeOrder.status === "preparing") {
+      const timer = setTimeout(() => {
+        setActiveOrder(prev => prev ? { ...prev, status: "on-the-way" } : null);
+      }, 10000);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [activeOrder]);
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col max-w-md mx-auto">
+      {/* Header */}
+      <header className="bg-white shadow-sm py-4 px-4 sticky top-0 z-10">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center">
+            <div className="bg-orange-500 w-8 h-8 rounded-lg flex items-center justify-center">
+              <Truck className="h-5 w-5 text-white" />
+            </div>
+            <h1 className="text-xl font-bold text-gray-800 ml-2">QuickEats</h1>
+          </div>
+          <div className="flex space-x-3">
+            <Button variant="ghost" size="icon" onClick={() => setView("search")}>
+              <Search className="h-5 w-5 text-gray-600" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => setView("profile")}>
+              <User className="h-5 w-5 text-gray-600" />
+            </Button>
+          </div>
+        </div>
+        
+        {view === "home" && (
+          <div className="mt-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+              <Input
+                type="text"
+                placeholder="Search restaurants or dishes..."
+                className="pl-10 pr-4 py-2 w-full rounded-full bg-gray-100 border-0 focus:ring-2 focus:ring-orange-500"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-grow pb-20 px-4">
+        {/* Home View */}
+        {view === "home" && (
+          <div className="pt-4">
+            <div className="mb-6">
+              <h2 className="text-xl font-bold text-gray-800 mb-2">Deliver to</h2>
+              <div className="flex items-center bg-white p-3 rounded-lg shadow-sm">
+                <MapPin className="h-5 w-5 text-orange-500 mr-2" />
+                <div>
+                  <p className="font-medium">{user.name}</p>
+                  <p className="text-sm text-gray-600">{user.address}</p>
+                </div>
+              </div>
+            </div>
+            
+            <div className="mb-6">
+              <div className="flex justify-between items-center mb-3">
+                <h2 className="text-xl font-bold text-gray-800">Restaurants</h2>
+                <Button variant="link" className="text-orange-500 p-0">
+                  See all
+                </Button>
+              </div>
+              
+              <div className="space-y-4">
+                {filteredRestaurants.map(restaurant => (
+                  <Card 
+                    key={restaurant.id} 
+                    className="flex cursor-pointer"
+                    onClick={() => {
+                      setSelectedRestaurant(restaurant);
+                      setView("restaurant");
+                    }}
+                  >
+                    <div className="bg-gray-200 border-2 border-dashed rounded-l-xl w-24 h-24 flex-shrink-0" />
+                    <div className="flex-grow">
+                      <CardHeader className="pb-2 pt-3 px-3">
+                        <CardTitle className="text-base">{restaurant.name}</CardTitle>
+                        <CardDescription className="flex items-center text-xs">
+                          <Star className="h-3 w-3 fill-yellow-400 text-yellow-400 mr-1" />
+                          <span>{restaurant.rating}</span>
+                          <span className="mx-2">•</span>
+                          <Clock className="h-3 w-3 mr-1" />
+                          <span>{restaurant.deliveryTime}</span>
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent className="px-3 py-0">
+                        <p className="text-sm text-gray-600 line-clamp-1">{restaurant.cuisine}</p>
+                      </CardContent>
+                      <CardFooter className="flex justify-between items-center px-3 pb-3 pt-2">
+                        <span className="text-sm font-medium">${restaurant.deliveryFee} delivery</span>
+                        <Button size="sm">Order</Button>
+                      </CardFooter>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+            
+            <div>
+              <h2 className="text-xl font-bold text-gray-800 mb-3">Your Orders</h2>
+              <div className="space-y-3">
+                {orders.map(order => (
+                  <Card 
+                    key={order.id} 
+                    className="cursor-pointer"
+                    onClick={() => {
+                      setActiveOrder(order);
+                      setView("tracking");
+                    }}
+                  >
+                    <CardContent className="p-4">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <h3 className="font-semibold">{order.restaurant.name}</h3>
+                          <p className="text-sm text-gray-600">Order #{order.id}</p>
+                        </div>
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                          order.status === "delivered" 
+                            ? "bg-green-100 text-green-800" 
+                            : order.status === "on-the-way"
+                            ? "bg-blue-100 text-blue-800"
+                            : "bg-yellow-100 text-yellow-800"
+                        }`}>
+                          {order.status === "delivered" 
+                            ? "Delivered" 
+                            : order.status === "on-the-way"
+                            ? "On the way"
+                            : "Preparing"}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center mt-3">
+                        <p className="text-sm text-gray-600">
+                          {order.items.length} items • ${order.total.toFixed(2)}
+                        </p>
+                        {order.status === "on-the-way" && (
+                          <span className="text-sm font-medium text-orange-500">
+                            {order.estimatedTime}
+                          </span>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Restaurant View */}
+        {view === "restaurant" && selectedRestaurant && (
+          <div className="pt-4">
+            <Button 
+              variant="ghost" 
+              onClick={() => setView("home")} 
+              className="mb-2 -ml-2"
+            >
+              ← Back
+            </Button>
+            
+            <Card className="mb-4">
+              <div className="bg-gray-200 border-2 border-dashed rounded-t-xl w-full h-48" />
+              <CardHeader>
+                <CardTitle className="text-xl">{selectedRestaurant.name}</CardTitle>
+                <div className="flex items-center text-sm text-gray-600">
+                  <Star className="h-4 w-4 fill-yellow-400 text-yellow-400 mr-1" />
+                  <span>{selectedRestaurant.rating}</span>
+                  <span className="mx-2">•</span>
+                  <Clock className="h-4 w-4 mr-1" />
+                  <span>{selectedRestaurant.deliveryTime}</span>
+                  <span className="mx-2">•</span>
+                  <span>${selectedRestaurant.deliveryFee} delivery</span>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <p className="text-gray-700">{selectedRestaurant.cuisine}</p>
+              </CardContent>
+            </Card>
+            
+            <h2 className="text-lg font-bold text-gray-800 mb-3">Menu</h2>
+            <div className="space-y-4">
+              {menuItems.map(item => (
+                <Card key={item.id}>
+                  <CardContent className="p-4">
+                    <div className="flex justify-between">
+                      <div className="flex-grow">
+                        <h3 className="font-semibold">{item.name}</h3>
+                        <p className="text-sm text-gray-600 mt-1">{item.description}</p>
+                        <p className="font-medium mt-2">${item.price.toFixed(2)}</p>
+                      </div>
+                      <div className="bg-gray-200 border-2 border-dashed rounded-xl w-16 h-16 flex-shrink-0 ml-3" />
+                    </div>
+                    <Button 
+                      size="sm" 
+                      className="mt-3 w-full"
+                      onClick={() => addToCart(item)}
+                    >
+                      Add to Cart
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Cart View */}
+        {view === "cart" && (
+          <div className="pt-4">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-xl font-bold text-gray-800">Your Cart</h2>
+              <Button 
+                variant="ghost" 
+                size="sm"
+                onClick={() => cart.length > 0 && setView("checkout")}
+                disabled={cart.length === 0}
+              >
+                Checkout
+              </Button>
+            </div>
+            
+            {cart.length === 0 ? (
+              <div className="text-center py-12">
+                <ShoppingCart className="h-16 w-16 text-gray-300 mx-auto mb-4" />
+                <h3 className="text-lg font-medium text-gray-900 mb-1">Your cart is empty</h3>
+                <p className="text-gray-500 mb-6">Add delicious items from our menu</p>
+                <Button onClick={() => setView("home")}>Browse Restaurants</Button>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-4 mb-6">
+                  {cart.map(cartItem => (
+                    <Card key={cartItem.item.id}>
+                      <CardContent className="p-4">
+                        <div className="flex justify-between">
+                          <div>
+                            <h3 className="font-semibold">{cartItem.item.name}</h3>
+                            <p className="text-sm text-gray-600">${cartItem.item.price.toFixed(2)}</p>
+                          </div>
+                          <div className="flex items-center">
+                            <Button 
+                              variant="outline" 
+                              size="icon"
+                              onClick={() => removeFromCart(cartItem.item.id)}
+                            >
+                              <Minus className="h-4 w-4" />
+                            </Button>
+                            <span className="mx-3">{cartItem.quantity}</span>
+                            <Button 
+                              variant="outline" 
+                              size="icon"
+                              onClick={() => addToCart(cartItem.item)}
+                            >
+                              <Plus className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+                
+                <Card>
+                  <CardContent className="p-4">
+                    <div className="space-y-2">
+                      <div className="flex justify-between">
+                        <span>Subtotal</span>
+                        <span>${cartTotal.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Delivery Fee</span>
+                        <span>${deliveryFee.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between font-bold text-lg pt-2 border-t">
+                        <span>Total</span>
+                        <span>${orderTotal.toFixed(2)}</span>
+                      </div>
+                    </div>
+                    <Button 
+                      className="w-full mt-4"
+                      onClick={() => setView("checkout")}
+                    >
+                      Proceed to Checkout
+                    </Button>
+                  </CardContent>
+                </Card>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Checkout View */}
+        {view === "checkout" && (
+          <div className="pt-4">
+            <Button 
+              variant="ghost" 
+              onClick={() => setView("cart")} 
+              className="mb-2 -ml-2"
+            >
+              ← Back
+            </Button>
+            
+            <Card className="mb-4">
+              <CardHeader>
+                <CardTitle>Delivery Address</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-start">
+                  <MapPin className="h-5 w-5 text-orange-500 mt-1 mr-2 flex-shrink-0" />
+                  <div>
+                    <p className="font-medium">{user.name}</p>
+                    <p className="text-gray-600">{user.address}</p>
+                    <Button variant="link" className="p-0 mt-1 text-orange-500">
+                      Change Address
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+            
+            <Card className="mb-4">
+              <CardHeader>
+                <CardTitle>Payment Method</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                  <div className="flex items-center">
+                    <CreditCard className="h-5 w-5 text-gray-600 mr-3" />
+                    <div>
+                      <p className="font-medium">•••• 4242</p>
+                      <p className="text-sm text-gray-600">Expires 12/25</p>
+                    </div>
+                  </div>
+                  <Button variant="link" className="text-orange-500">
+                    Change
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            
+            <Card>
+              <CardHeader>
+                <CardTitle>Order Summary</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3 mb-4">
+                  {cart.map(cartItem => (
+                    <div key={cartItem.item.id} className="flex justify-between">
+                      <span>{cartItem.quantity}x {cartItem.item.name}</span>
+                      <span>${(cartItem.item.price * cartItem.quantity).toFixed(2)}</span>
+                    </div>
+                  ))}
+                  <div className="flex justify-between pt-2 border-t">
+                    <span>Delivery Fee</span>
+                    <span>${deliveryFee.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-lg pt-2 border-t">
+                    <span>Total</span>
+                    <span>${orderTotal.toFixed(2)}</span>
+                  </div>
+                </div>
+                <Button 
+                  className="w-full"
+                  onClick={placeOrder}
+                >
+                  Place Order • ${orderTotal.toFixed(2)}
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Order Tracking View */}
+        {view === "tracking" && activeOrder && (
+          <div className="pt-4">
+            <Button 
+              variant="ghost" 
+              onClick={() => setView("home")} 
+              className="mb-2 -ml-2"
+            >
+              ← Back to Home
+            </Button>
+            
+            <Card className="mb-4">
+              <CardHeader>
+                <div className="flex justify-between items-start">
+                  <div>
+                    <CardTitle className="text-xl">Order #{activeOrder.id}</CardTitle>
+                    <CardDescription>{activeOrder.restaurant.name}</CardDescription>
+                  </div>
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                    activeOrder.status === "delivered" 
+                      ? "bg-green-100 text-green-800" 
+                      : activeOrder.status === "on-the-way"
+                      ? "bg-blue-100 text-blue-800"
+                      : "bg-yellow-100 text-yellow-800"
+                  }`}>
+                    {activeOrder.status === "delivered" 
+                      ? "Delivered" 
+                      : activeOrder.status === "on-the-way"
+                      ? "On the way"
+                      : "Preparing"}
+                  </span>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="flex justify-between mb-4">
+                  <div className="text-center">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center mx-auto mb-1 ${
+                      activeOrder.status !== "preparing" ? "bg-green-500" : "bg-gray-300"
+                    }`}>
+                      <CheckCircle className="h-5 w-5 text-white" />
+                    </div>
+                    <p className="text-xs">Order Placed</p>
+                  </div>
+                  
+                  <div className="flex-1 relative">
+                    <div className={`absolute top-4 left-0 right-0 h-1 ${
+                      activeOrder.status !== "preparing" ? "bg-green-500" : "bg-gray-300"
+                    }`}></div>
+                  </div>
+                  
+                  <div className="text-center">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center mx-auto mb-1 ${
+                      activeOrder.status === "on-the-way" || activeOrder.status === "delivered" 
+                        ? "bg-green-500" 
+                        : "bg-gray-300"
+                    }`}>
+                      <Truck className="h-5 w-5 text-white" />
+                    </div>
+                    <p className="text-xs">On the Way</p>
+                  </div>
+                  
+                  <div className="flex-1 relative">
+                    <div className={`absolute top-4 left-0 right-0 h-1 ${
+                      activeOrder.status === "delivered" ? "bg-green-500" : "bg-gray-300"
+                    }`}></div>
+                  </div>
+                  
+                  <div className="text-center">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center mx-auto mb-1 ${
+                      activeOrder.status === "delivered" ? "bg-green-500" : "bg-gray-300"
+                    }`}>
+                      <Package className="h-5 w-5 text-white" />
+                    </div>
+                    <p className="text-xs">Delivered</p>
+                  </div>
+                </div>
+                
+                {activeOrder.status === "on-the-way" && activeOrder.driver && (
+                  <Card className="mt-4">
+                    <CardContent className="p-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center">
+                          <div className="bg-gray-200 border-2 border-dashed rounded-full w-12 h-12 mr-3" />
+                          <div>
+                            <h3 className="font-semibold">{activeOrder.driver.name}</h3>
+                            <div className="flex items-center">
+                              <Star className="h-4 w-4 fill-yellow-400 text-yellow-400 mr-1" />
+                              <span className="text-sm">{activeOrder.driver.rating}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex space-x-2">
+                          <Button size="icon" variant="outline">
+                            <Phone className="h-4 w-4" />
+                          </Button>
+                          <Button size="icon" variant="outline">
+                            <MessageCircle className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                      <p className="text-sm text-gray-600 mt-2">{activeOrder.driver.vehicle}</p>
+                      <p className="text-sm font-medium mt-1">Arriving in {activeOrder.estimatedTime}</p>
+                    </CardContent>
+                  </Card>
+                )}
+              </CardContent>
+            </Card>
+            
+            <Card>
+              <CardHeader>
+                <CardTitle>Order Items</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  {activeOrder.items.map((item, index) => (
+                    <div key={index} className="flex justify-between">
+                      <span>{item.quantity}x {item.item.name}</span>
+                      <span>${(item.item.price * item.quantity).toFixed(2)}</span>
+                    </div>
+                  ))}
+                  <div className="flex justify-between pt-2 border-t">
+                    <span>Delivery Fee</span>
+                    <span>${activeOrder.restaurant.deliveryFee.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-bold text-lg pt-2 border-t">
+                    <span>Total</span>
+                    <span>${activeOrder.total.toFixed(2)}</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Profile View */}
+        {view === "profile" && (
+          <div className="pt-4">
+            <Card>
+              <CardContent className="p-6">
+                <div className="flex items-center mb-6">
+                  <div className="bg-gray-200 border-2 border-dashed rounded-full w-16 h-16 mr-4" />
+                  <div>
+                    <h2 className="text-xl font-bold">{user.name}</h2>
+                    <p className="text-gray-600">Member since Jan 2023</p>
+                  </div>
+                </div>
+                
+                <div className="space-y-4">
+                  <div className="flex items-center p-3 bg-gray-50 rounded-lg">
+                    <MapPin className="h-5 w-5 text-orange-500 mr-3" />
+                    <div>
+                      <p className="font-medium">Delivery Address</p>
+                      <p className="text-sm text-gray-600">{user.address}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center p-3 bg-gray-50 rounded-lg">
+                    <CreditCard className="h-5 w-5 text-orange-500 mr-3" />
+                    <div>
+                      <p className="font-medium">Payment Methods</p>
+                      <p className="text-sm text-gray-600">•••• 4242</p>
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center p-3 bg-gray-50 rounded-lg">
+                    <Package className="h-5 w-5 text-orange-500 mr-3" />
+                    <div>
+                      <p className="font-medium">Order History</p>
+                      <p className="text-sm text-gray-600">{orders.length} orders</p>
+                    </div>
+                  </div>
+                </div>
+                
+                <Button variant="outline" className="w-full mt-6">
+                  Edit Profile
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Search View */}
+        {view === "search" && (
+          <div className="pt-4">
+            <div className="relative mb-4">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+              <Input
+                type="text"
+                placeholder="Search restaurants or dishes..."
+                className="pl-10 pr-4 py-2 w-full rounded-full bg-gray-100 border-0 focus:ring-2 focus:ring-orange-500"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            
+            <div className="space-y-4">
+              {filteredRestaurants.map(restaurant => (
+                <Card 
+                  key={restaurant.id} 
+                  className="flex cursor-pointer"
+                  onClick={() => {
+                    setSelectedRestaurant(restaurant);
+                    setView("restaurant");
+                  }}
+                >
+                  <div className="bg-gray-200 border-2 border-dashed rounded-l-xl w-24 h-24 flex-shrink-0" />
+                  <div className="flex-grow">
+                    <CardHeader className="pb-2 pt-3 px-3">
+                      <CardTitle className="text-base">{restaurant.name}</CardTitle>
+                      <CardDescription className="flex items-center text-xs">
+                        <Star className="h-3 w-3 fill-yellow-400 text-yellow-400 mr-1" />
+                        <span>{restaurant.rating}</span>
+                        <span className="mx-2">•</span>
+                        <Clock className="h-3 w-3 mr-1" />
+                        <span>{restaurant.deliveryTime}</span>
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="px-3 py-0">
+                      <p className="text-sm text-gray-600 line-clamp-1">{restaurant.cuisine}</p>
+                    </CardContent>
+                    <CardFooter className="flex justify-between items-center px-3 pb-3 pt-2">
+                      <span className="text-sm font-medium">${restaurant.deliveryFee} delivery</span>
+                      <Button size="sm">Order</Button>
+                    </CardFooter>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+
+      {/* Bottom Navigation */}
+      <nav className="bg-white border-t border-gray-200 py-2 px-4 fixed bottom-0 w-full max-w-md mx-auto">
+        <div className="flex justify-around">
+          <Button 
+            variant={view === "home" ? "default" : "ghost"} 
+            size="sm"
+            className="flex flex-col items-center"
+            onClick={() => setView("home")}
+          >
+            <Home className="h-5 w-5" />
+            <span className="text-xs mt-1">Home</span>
+          </Button>
+          <Button 
+            variant={view === "search" ? "default" : "ghost"} 
+            size="sm"
+            className="flex flex-col items-center"
+            onClick={() => setView("search")}
+          >
+            <Search className="h-5 w-5" />
+            <span className="text-xs mt-1">Search</span>
+          </Button>
+          <Button 
+            variant={view === "cart" ? "default" : "ghost"} 
+            size="sm"
+            className="flex flex-col items-center relative"
+            onClick={() => setView("cart")}
+          >
+            <ShoppingCart className="h-5 w-5" />
+            <span className="text-xs mt-1">Cart</span>
+            {cart.length > 0 && (
+              <span className="absolute -top-1 -right-1 bg-orange-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                {cart.reduce((total, item) => total + item.quantity, 0)}
+              </span>
+            )}
+          </Button>
+          <Button 
+            variant={view === "profile" ? "default" : "ghost"} 
+            size="sm"
+            className="flex flex-col items-center"
+            onClick={() => setView("profile")}
+          >
+            <User className="h-5 w-5" />
+            <span className="text-xs mt-1">Profile</span>
+          </Button>
+        </div>
+      </nav>
+    </div>
+  );
+}
